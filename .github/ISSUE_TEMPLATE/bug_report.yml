@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a reproducible bug in the Passport service, tests, packaging or docs.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Do **not** include real secrets, tokens, private keys, user data or vulnerability details here. Report security issues privately as described in SECURITY.md. Use fictional values only.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear and concise description of the bug and its impact.
+      placeholder: When I ..., the service ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps and/or a small test case. Redact all sensitive values.
+      placeholder: |
+        1. Start with ...
+        2. Send request ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include status codes or redacted errors/output if useful.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: "0.1.0 or commit SHA"
+    validations:
+      required: true
+  - type: dropdown
+    id: python
+    attributes:
+      label: Python version
+      options:
+        - "3.11"
+        - "3.12"
+        - "3.13"
+        - Other (note it above)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and configuration notes
+      description: OS, SQLite version, deployment/proxy setup, whether Discord sign-in is configured. Never paste secrets or full env files.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and this is not already reported.
+          required: true
+        - label: I have removed all secrets, tokens, private keys, real handles, real user data and IP addresses from this report.
+          required: true
+        - label: This is not a security vulnerability (those go through SECURITY.md privately).
+          required: true

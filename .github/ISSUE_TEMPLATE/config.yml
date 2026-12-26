@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/mikonyc/recroom-passport/security/advisories/new
+    about: Do not open a public issue for security problems. Follow SECURITY.md and include no real user data or secrets.
+  - name: Support and hosting guidance
+    url: https://github.com/mikonyc/recroom-passport/blob/main/SUPPORT.md
+    about: Read SUPPORT.md and the README before requesting installation or hosting help.

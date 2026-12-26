@@ -1,0 +1,60 @@
+name: test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[test]"
+      - name: Byte-compile
+        run: python -m compileall -q passport examples tests
+      - name: Test
+        run: python -m pytest -q
+
+  package:
+    name: build and install smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+      - name: Install wheel in a fresh venv
+        run: |
+          python -m venv /tmp/package-smoke
+          /tmp/package-smoke/bin/python -m pip install --upgrade pip >/dev/null
+          /tmp/package-smoke/bin/python -m pip install dist/*.whl
+          cd /tmp
+          /tmp/package-smoke/bin/python -c "import passport, passport.app, passport.core; print('import ok')"
+          /tmp/package-smoke/bin/python -m passport --help >/dev/null
