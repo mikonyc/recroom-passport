@@ -1,6 +1,7 @@
 # Rec Room Passport
 
 Self-hosted, OIDC-style sign-in for community-run game servers. **Unofficial; not affiliated with or endorsed by Rec Room, Discord, or any game server.**
+
 The authors run no service, hold no keys and receive no data. Whoever hosts a copy is responsible for it.
 
 > **Status: 0.1.0 pre-release.** This is a small, auditable implementation for self-hosters and
@@ -8,12 +9,38 @@ The authors run no service, hold no keys and receive no data. Whoever hosts a co
 > scale, and its API may change before 1.0. Treat it as a starting point, not as a turnkey
 > production identity provider. It is provided **as-is, without warranty**; see [`LICENSE`](LICENSE).
 
+## Overview
+
+Rec Room Passport lets server maintainers run their own identity provider for community game
+servers. Players sign in once with Discord or a launcher-held Ed25519 keypair; each game server
+receives a stable, server-specific pseudonymous ID instead of the player's provider identity.
+
+An identity works across the game servers that trust the **same instance**. Someone has to host
+that instance; separate instances do not share accounts.
+
+This project implements OIDC-*style* flows for game-server login. It is **not** certified OpenID
+Connect and does not implement every OIDC feature (for example `at_hash`, ID-token encryption or a
+UserInfo endpoint).
+
+### How players use it
+
+1. **Sign in:** a player signs in through Discord OAuth (`identify` scope only; email discarded)
+   or through a keypair-capable launcher using an Ed25519 keypair.
+2. **Authorize a game server:** when connecting to a server, the player approves the sign-in
+   request on Passport. Headsets and other input-limited devices can instead use the device
+   authorization flow and enter a one-time code.
+3. **Stay private across servers:** Passport sends each game server a different, stable `sub`, so
+   servers cannot correlate a player's accounts across servers.
+4. **Link existing accounts:** a game server signs a short-lived link ticket for a player already
+   authenticated there; the player pastes it into their Passport page or submits it to
+   `POST /api/v1/aliases/link`.
+
 ## What it does
 
 - **Authorization Code flow with PKCE** (`S256`) and RS256 ID tokens signed by keys published at
   `/.well-known/jwks.json`, with discovery at `/.well-known/openid-configuration`.
-- **Device Authorization Grant** (RFC 8628) for headsets and limits, with one-time user codes,
-  polling intervals/back-off (including `slow_down`) and an explicit approval warning.
+- **Device Authorization Grant** (RFC 8628) for headsets and limited-input devices, with one-time
+  user codes, polling intervals/back-off (including `slow_down`) and an explicit approval warning.
 - **Two sign-in methods:** Discord OAuth (`identify` scope only, email discarded) or an Ed25519
   keypair for launchers.
 - **Server-proven account linking:** a game server signs a short-lived link ticket for a player
@@ -25,13 +52,6 @@ The authors run no service, hold no keys and receive no data. Whoever hosts a co
 - **Small dependency surface:** FastAPI, Uvicorn, PyJWT, cryptography, httpx, python-multipart and
   SQLite. No trackers, CDNs, front-end build step or external runtime services.
 
-An identity works across the game servers that trust the **same instance**. Someone has to host
-that instance. Instances do not share accounts.
-
-This project implements OIDC-*style* flows for game-server login; it is **not** certified OpenID
-Connect and does not implement every OIDC feature (for example `at_hash`, ID-token encryption or a
-UserInfo endpoint).
-
 ## Requirements
 
 - Python **3.11+**
@@ -40,6 +60,8 @@ UserInfo endpoint).
 - A domain with HTTPS for any non-local deployment
 
 ## Host an instance
+
+### Quick start
 
 ```bash
 python -m venv .venv
@@ -58,14 +80,18 @@ uvicorn --factory passport.app:create_app --host 127.0.0.1 --port 8000 --no-acce
 ```
 
 For local-only development you may set `PASSPORT_ISSUER=http://localhost:8000`; plain `http://` is
-accepted **only** for `localhost`, `127.0.0.1` or `[::1]`. Anything else requires `https://`.
+accepted **only** for `localhost`, `127.0.0.1` or `[::1]`. All other deployments require `https://`.
 
-Put the service behind HTTPS. Behind a reverse proxy on another host, start Uvicorn with
-`--forwarded-allow-ips` set to the proxy address (or configure `--proxy-headers` appropriately);
-otherwise all visitors look like the proxy IP and share one rate limit. Back up the data folder and
-`PASSPORT_SECRET`: losing or changing the secret changes every pairwise user ID and locks users out
-of existing accounts. In the Discord developer portal, add the redirect
-`<issuer>/auth/discord/callback`.
+### Production deployment notes
+
+- **HTTPS and reverse proxies:** put the service behind HTTPS. Behind a reverse proxy on another
+  host, start Uvicorn with `--forwarded-allow-ips` set to the proxy address (or configure
+  `--proxy-headers` appropriately); otherwise all visitors look like the proxy IP and share one
+  rate limit.
+- **Backups:** back up the data folder and `PASSPORT_SECRET`. Losing or changing the secret changes
+  every pairwise user ID and locks users out of existing accounts.
+- **Discord redirect:** in the Discord developer portal, add the redirect
+  `<issuer>/auth/discord/callback`.
 
 ### Configuration
 
@@ -92,12 +118,18 @@ same environment variables, so export them first.
 ### Keypair setup
 
 Launchers without a browser sign-in page call the keypair endpoints directly:
-`POST /auth/keypair/challenge` with `{"public_key": "<base64url Ed25519 public key>"}`, sign the
-returned `sign` string with Ed25519, then `POST /auth/keypair/verify` with `public_key`, `challenge`,
-`signature`, `handle` (new accounts only) and `age_attested: true`. Keypair accounts are free to
-recreate, so servers that want to reject them can check the `provider` claim in the ID token.
+
+1. Call `POST /auth/keypair/challenge` with `{"public_key": "<base64url Ed25519 public key>"}`.
+2. Sign the returned `sign` string with the Ed25519 private key.
+3. Call `POST /auth/keypair/verify` with `public_key`, `challenge`, `signature`, `handle` (new
+   accounts only) and `age_attested: true`.
+
+Keypair accounts are free to recreate, so servers that want to reject them can check the `provider`
+claim in the ID token.
 
 ## Add it to a game server
+
+### Authorization code flow
 
 1. Generate an RSA key pair and give the Passport host the **public** key (PEM) with
    `python -m passport add-server <client_id> "<Display Name>" public.pem --redirect <callback-url>`.
@@ -114,10 +146,14 @@ recreate, so servers that want to reject them can check the `provider` claim in 
 6. If Passport is unavailable, fall back to your normal local login. Never accept an expired token,
    never verify only by decoding the token, and never treat a missing Passport as proof of anything.
 
-**Device flow:** `POST /oauth/device/code` with `client_id`; show `user_code` and `verification_uri`
-to the player; poll `POST /oauth/token` (`grant_type=urn:ietf:params:oauth:grant-type:device_code`)
-at the returned `interval`, honouring `authorization_pending`, `slow_down`, `access_denied` and
-`expired_token`. Only approve a code you started yourself on your own device.
+### Device flow
+
+1. Call `POST /oauth/device/code` with `client_id`.
+2. Show the `user_code` and `verification_uri` to the player.
+3. Poll `POST /oauth/token` (`grant_type=urn:ietf:params:oauth:grant-type:device_code`) at the
+   returned `interval`, honouring `authorization_pending`, `slow_down`, `access_denied` and
+   `expired_token`.
+4. Only approve a code you started yourself on your own device.
 
 ## HTTP surface
 
